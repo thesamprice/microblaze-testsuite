@@ -104,7 +104,7 @@ DEP_QEMU     := $(if $(OWN_QEMU),,$(STAMP)/qemu)
 
 .PHONY: all sources toolchain binutils gcc dejagnu libxil qemu \
 	check check-start check-binutils check-gas check-ld check-gcc \
-	check-gcc-smoke bench-moddi3 bench-moddi3-host coverage-moddi3 \
+	check-gcc-smoke bench-moddi3 size-moddi3 bench-moddi3-host coverage-moddi3 \
 	summary env clean distclean
 
 all: toolchain dejagnu libxil qemu
@@ -309,6 +309,11 @@ bench-moddi3: all
 	  QEMU=$(QEMU) OUT=$(WORK)/bench/moddi3 $(CURDIR)/bench/moddi3/run.sh
 	@echo; python3 $(CURDIR)/bench/moddi3/summary.py \
 	  $(WORK)/bench/moddi3/results.txt
+
+# The static size of __moddi3's variants for each set of CPU options.
+size-moddi3: toolchain
+	TOOLBIN=$(TOOLBIN) GCC_SRC=$(GCC_SRC) GCC_BUILD=$(GCC_BUILD) \
+	  OUT=$(WORK)/bench/moddi3 $(CURDIR)/bench/moddi3/size.sh
 
 # The same libgcc2.c change compiled for a host, before and after, in
 # Docker: natively, and for linux/amd64, which on another architecture is

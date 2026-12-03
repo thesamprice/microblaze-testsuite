@@ -675,6 +675,47 @@ The figures were made with `patches/gcc` as it was at microblaze-testsuite
 saved files exactly, run it from a checkout of `548ad83` with this
 directory's `mbcount.c`, `gen.c` and `run.sh`.
 
+## Code size
+
+Bytes of `.text` and `.rodata` for `__moddi3`, from
+[`size.sh`](size.sh) (`make size-moddi3`), saved in
+[`results/size.txt`](results/size.txt): `-O2`, as libgcc is built,
+big-endian, gcc `df809a029`. "Own" is the routine's object alone;
+"linked" is a `--gc-sections` link with `__moddi3` as the entry point,
+which adds every libgcc helper it pulls in. "Patched" is libgcc2.c with
+`patches/gcc` 0001-0003, the libgcc series.
+
+| CPU options | `moddi3.S` | `moddi3-new.S` | generic, own | generic, linked | patched, own | patched, linked |
+|---|---:|---:|---:|---:|---:|---:|
+| none (`-mcpu=v4.00.a`, what libgcc ships) | **176** | 192 | 4188 | 4776 | 604 | 1012 |
+| `-mxl-barrel-shift` | **176** | 192 | 2120 | 2704 | 496 | 904 |
+| `-mno-xl-soft-mul` | **176** | 192 | 3264 | 3816 | 596 | 996 |
+| `-mno-xl-soft-mul -mxl-multiply-high` | **176** | 192 | 3248 | 3800 | 596 | 996 |
+| `-mcpu=v11.00.a -mxl-pattern-compare` | **176** | 192 | 4180 | 4768 | 584 | 584 |
+| `-mno-xl-soft-div` | **176** | 192 | 4276 | 4528 | 4276 | 4528 |
+| `mlib` | **176** | 192 | 1904 | 2444 | 496 | 904 |
+| `nodiv` | **176** | 192 | 1896 | 2436 | 476 | 476 |
+| `full` | **176** | 192 | 1688 | 1932 | 1688 | 1932 |
+
+- The assembly is the smallest everywhere, needs no helper, and has no
+  option-dependent code, so its size never changes.
+- The generic C is 9.6 to 27 times its size, linked. It calls
+  `__udivsi3`, `__umodsi3` and `__mulsi3` and reads the 256-byte
+  `__clz_tab`; a hardware multiplier drops `__mulsi3`, a divider the
+  32-bit divide helpers, but `__clz_tab` stays.
+- Without a divider the series makes it 2.7 to 5.8 times the assembly,
+  linked (476 to 1012 bytes). Its loop calls only `__clzdi2`, which
+  pattern-compare's `clz` replaces. With a divider `microblaze-lib.h`
+  selects upstream's code, so the columns match; that 1.7 KB is what
+  buys the 5.7-fold speed-up over `moddi3.S` (see "Dropping
+  `moddi3.S`").
+- The linked figures are an upper bound: a program that already divides
+  32-bit numbers in software pays for those helpers anyway, and the
+  "own" column is its real cost.
+- At `-Os`, which libgcc is not built with, the patched C is 288 to 336
+  bytes own and 356 to 892 linked (it then also calls `__ashldi3`), and
+  the generic C with the divider is 1440 own, 1688 linked.
+
 ## Suggested follow-ups
 
 In order of benefit for the effort:
@@ -709,6 +750,7 @@ In order of benefit for the effort:
 | | |
 |---|---|
 | [`run.sh`](run.sh) | builds and runs everything; `make bench-moddi3` calls it |
+| [`size.sh`](size.sh) | the code-size table; `make size-moddi3` calls it |
 | [`bench.c`](bench.c), [`start.S`](start.S), [`link.ld`](link.ld) | the fixture |
 | [`gen.c`](gen.c) | the vectors |
 | [`mbcount.c`](mbcount.c) | the instruction-class plugin and the cycle estimates |
